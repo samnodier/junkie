@@ -3743,6 +3743,122 @@ body.menu-drawer-open {
   }
 }
 
+/* Focus room, small window (tiers 2 and 3, not the wide 2b): space is height,
+   so the session -/+ leave their own row and pin to the window's left and right
+   edges level with the clock, and the buttons under it sit side by side. The
+   card's children are a flat list, so it becomes a wrapping row: order puts
+   - ring + on the first line, a zero-height full-width spacer forces a break,
+   and everything else wraps after it. Layout only; no sizes change. */
+@container pip ((max-height: 379px) and ((max-width: 429px) or (max-height: 229px))) or (max-width: 299px) {
+  .pip-root .room-focus-shell {
+    flex-flow: row wrap;
+    align-content: center;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1) var(--sp-2);
+  }
+  .pip-root .room-focus-shell::before {
+    content: '';
+    order: 4;
+    flex-basis: 100%;
+  }
+  .pip-root .room-focus-shell > *,
+  .pip-root .room-focus-shell .session-retarget > * {
+    order: 5;
+  }
+  .pip-root .room-focus-shell .session-retarget {
+    display: contents;
+  }
+  .pip-root .room-focus-shell .session-retarget-step:first-child {
+    order: 1;
+  }
+  .pip-root .room-focus-shell .session-retarget-step:last-child {
+    order: 3;
+  }
+  .pip-root .room-focus-shell > :is(.circle-timer, .circle-timer-form) {
+    order: 2;
+    margin-inline: auto;
+    /* leave each edge room for a step button and its gap */
+    max-width: calc(100% - 2 * (32px + var(--sp-2)));
+  }
+  .pip-root .room-focus-shell > .circle-timer-form > .circle-timer {
+    width: 100%;
+  }
+  /* The phone-width rule stretches Leave full width (the pop-out's viewport is
+     phone-sized); here it sits beside Skip break instead. */
+  .pip-root .room-focus-shell .timer-cancel {
+    width: auto;
+    margin-top: 0;
+  }
+}
+/* Tier 2 with a ring: the ring keeps its size and the steps move inside it,
+   + above the digits and - below, in the ring's empty top and bottom. A grid
+   stacks them in the ring's cell; everything else flows into rows under it,
+   with the two ghost buttons sharing one. */
+@container pip (((max-height: 379px) and ((max-width: 429px) or (max-height: 229px))) or (max-width: 299px)) and (min-height: 200px) and (min-width: 200px) {
+  .pip-root .room-focus-shell {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    justify-items: center;
+  }
+  .pip-root .room-focus-shell::before {
+    display: none;
+  }
+  .pip-root .room-focus-shell > *,
+  .pip-root .room-focus-shell .session-retarget > * {
+    grid-column: 1 / -1;
+  }
+  .pip-root .room-focus-shell > :is(.circle-timer, .circle-timer-form) {
+    grid-row: 1;
+    max-width: 100%;
+    margin-inline: 0;
+  }
+  .pip-root .room-focus-shell .session-retarget-step {
+    grid-row: 1;
+    z-index: 1;
+  }
+  /* margins in % run off the cell's width, which is the ring's */
+  .pip-root .room-focus-shell .session-retarget-step:last-child {
+    align-self: start;
+    margin-top: 12%;
+  }
+  .pip-root .room-focus-shell .session-retarget-step:first-child {
+    align-self: end;
+    margin-bottom: 12%;
+  }
+  .pip-root .room-focus-shell > .btn-ghost:not(.timer-cancel) {
+    grid-column: 1;
+    justify-self: end;
+  }
+  .pip-root .room-focus-shell > .btn-ghost.timer-cancel {
+    grid-column: 2;
+    justify-self: start;
+  }
+  /* Leave on its own (Skip break hidden in a check-in room) stays centred. */
+  .pip-root .room-focus-shell:not(:has(> .btn-ghost:not(.timer-cancel))) > .timer-cancel {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+}
+/* Tier 3: the clock has no ring to give up, so the steps shrink to make room
+   for the digits between them, and the clock takes whatever is left. */
+@container pip (max-height: 199px) or (max-width: 199px) {
+  .pip-root .room-focus-shell {
+    column-gap: var(--sp-1);
+  }
+  .pip-root .room-focus-shell .session-retarget-step {
+    width: 24px;
+    height: 24px;
+  }
+  .pip-root .room-focus-shell > :is(.circle-timer, .circle-timer-form) {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    margin-inline: 0;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Documentation (/docs)
 
