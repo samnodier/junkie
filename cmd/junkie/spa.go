@@ -281,10 +281,18 @@ func apiRoomTimer(timer *timerRun) map[string]any {
 	}
 }
 
-// apiRooms lists the caller's rooms for the menu drawer on non-desk pages.
+// apiRooms lists the caller's rooms for the menu drawer: their permanent rooms
+// (for pages that don't already hold them) and, separately, the temporary
+// rooms they're in that are still alive. The drawer refetches this every time
+// it opens, so a temporary room started on another device shows up there.
 func (a *app) apiRooms(w http.ResponseWriter, r *http.Request) {
 	u, _ := a.currentUser(r)
 	rooms, _ := a.roomsForUser(r.Context(), u.ID)
+	temp, _ := a.tempRoomsForUser(r.Context(), u.ID)
+	writeJSON(w, map[string]any{"rooms": roomSummaries(rooms), "tempRooms": roomSummaries(temp)})
+}
+
+func roomSummaries(rooms []room) []map[string]any {
 	out := make([]map[string]any, 0, len(rooms))
 	for _, rm := range rooms {
 		out = append(out, map[string]any{
@@ -295,7 +303,7 @@ func (a *app) apiRooms(w http.ResponseWriter, r *http.Request) {
 			"autoSessions": rm.AutoSessions,
 		})
 	}
-	writeJSON(w, map[string]any{"rooms": out})
+	return out
 }
 
 // apiDesk feeds the signed-in SPA desk: solo timer, private todos, and each

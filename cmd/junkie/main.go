@@ -3806,6 +3806,40 @@ func (a *app) roomsForUser(ctx context.Context, userID string) ([]room, error) {
 	return rooms, nil
 }
 
+// tempRoomsForUser lists the temporary rooms userID belongs to that are still
+// alive, newest first, for the room switcher: start one on your laptop and it
+// is a tap away on your phone. "Alive" is the exact inverse of what
+// sweepAbandonedEphemeralRooms deletes, so a room that is only waiting on the
+// sweep never shows up as somewhere to go; a finished run deletes its room
+// outright (closeEphemeralRoom), which takes it off this list too.
+func (a *app) tempRoomsForUser(ctx context.Context, userID string) ([]room, error) {
+	rows, err := a.db.Query(ctx, `
+		SELECT r.id, r.code, r.name, r.creator_id, r.focus_minutes, r.break_minutes, r.auto_sessions, r.auto_roll, r.require_checkin
+		FROM room_members rm JOIN rooms r ON r.id = rm.room_id
+		WHERE rm.user_id = $1 AND r.ephemeral = true
+			AND (r.created_at >= now() - interval '1 hour'
+				OR EXISTS (
+					SELECT 1 FROM timer_runs tr
+					WHERE tr.room_id = r.id
+						AND tr.ended_at IS NULL AND tr.phase <> 'ended'
+						AND tr.phase_ends_at > now() - interval '1 hour'
+				))
+		ORDER BY r.created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var rooms []room
+	for rows.Next() {
+		var rm room
+		if rows.Scan(&rm.ID, &rm.Code, &rm.Name, &rm.CreatorID, &rm.FocusMinutes, &rm.BreakMinutes, &rm.AutoSessions, &rm.AutoRoll, &rm.RequireCheckin) == nil {
+			rm.Ephemeral = true
+			rooms = append(rooms, rm)
+		}
+	}
+	return rooms, rows.Err()
+}
+
 func (a *app) personalTodos(ctx context.Context, userID string) ([]todo, error) {
 	rows, err := a.db.Query(ctx, `SELECT id, text, done, removed, created_at FROM todos WHERE user_id = $1 AND room_id IS NULL ORDER BY removed, done, created_at DESC`, userID)
 	if err != nil {

@@ -31,21 +31,28 @@ function openTempRoom() {
 }
 
 // Pages that don't already hold the room list (profile, connections, …) get
-// it fetched on first open, so the drawer shows your rooms everywhere — same
-// as the server-rendered drawer did.
+// it fetched on open, so the drawer shows your rooms everywhere — same as the
+// server-rendered drawer did. Temporary rooms come from the same call and are
+// refetched on every open: they're short-lived and are often started on
+// another device, so a list cached from earlier would miss them or keep ones
+// that are gone.
 const fetchedRooms = ref(null);
+const tempRooms = ref([]);
 const roomList = computed(() =>
   props.rooms.length ? props.rooms : fetchedRooms.value || []
 );
 watch(
   () => props.open,
   async (open) => {
-    if (!open || props.rooms.length || fetchedRooms.value || !auth.isAuthed) return;
+    if (!open || !auth.isAuthed) return;
     try {
       const res = await fetch('/api/rooms', { credentials: 'same-origin' });
-      if (res.ok) fetchedRooms.value = (await res.json()).rooms;
+      if (!res.ok) return;
+      const data = await res.json();
+      fetchedRooms.value = data.rooms || [];
+      tempRooms.value = data.tempRooms || [];
     } catch {
-      fetchedRooms.value = [];
+      if (!fetchedRooms.value) fetchedRooms.value = [];
     }
   }
 );
@@ -97,6 +104,25 @@ onUnmounted(() => {
           <span class="drawer-name">{{ auth.user.displayName }}</span>
         </a>
       </div>
+      <template v-if="tempRooms.length">
+        <p class="label drawer-section-label">Temporary rooms</p>
+        <div class="room-list">
+          <a
+            v-for="room in tempRooms"
+            :key="room.code"
+            class="room-row room-row-temp"
+            :class="{ 'is-here': room.code === currentRoomCode }"
+            :href="`/f/${room.code}`"
+          >
+            <div class="room-row-main">
+              <strong>{{ room.name }}</strong>
+              <span class="mono room-row-code">{{ room.code }} · {{ room.autoSessions }}×{{ room.focusMinutes }}/{{ room.breakMinutes }}</span>
+            </div>
+            <span v-if="room.code === currentRoomCode" class="label here-tag">Here</span>
+            <span v-else class="label temp-tag"><span class="temp-dot" aria-hidden="true"></span>Live</span>
+          </a>
+        </div>
+      </template>
       <p class="label drawer-section-label">Your rooms</p>
       <div class="room-list">
         <template v-if="roomList.length">

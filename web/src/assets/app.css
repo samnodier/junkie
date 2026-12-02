@@ -2392,6 +2392,22 @@ span.room-member-locked {
   color: var(--accent);
   flex-shrink: 0;
 }
+.temp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.temp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.room-list + .drawer-section-label {
+  margin-top: var(--sp-4);
+}
 .menu-drawer-logout {
   margin-top: auto;
   padding-top: var(--sp-4);

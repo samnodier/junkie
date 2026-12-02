@@ -339,3 +339,66 @@ func TestRoomTodosAreBounded(t *testing.T) {
 		t.Errorf("served %d todos, want the cap of %d", len(todos), maxRoomTodosServed)
 	}
 }
+
+// The room switcher lists the temporary rooms you're in while they're alive,
+// so one started on a laptop is a tap away on a phone -- and only those: not
+// ones you're not in, not ones merely waiting on the abandoned-room sweep,
+// and never in the permanent room list the desk and profile read.
+func TestTempRoomsForUserListsLiveTemporaryRooms(t *testing.T) {
+	a := newTestApp(t)
+	host := makeUser(t, a, "Host")
+	stranger := makeUser(t, a, "Stranger")
+	ctx := context.Background()
+
+	permanent := makeRoom(t, a, host)
+	fresh := makeTempRoom(t, a, host)
+	running := makeTempRoom(t, a, host)
+	stale := makeTempRoom(t, a, host)
+	if _, err := a.db.Exec(ctx, `UPDATE rooms SET created_at = now() - interval '3 hours' WHERE id = ANY($1)`,
+		[]string{running.ID, stale.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.startRoomTimer(ctx, running, host.ID, running.FocusMinutes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(ctx,
+		`UPDATE timer_runs SET phase = 'focus', phase_started_at = now(), phase_ends_at = now() + interval '30 minutes'
+		 WHERE room_id = $1 AND ended_at IS NULL`, running.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := a.tempRoomsForUser(ctx, host.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes := map[string]bool{}
+	for _, rm := range got {
+		codes[rm.Code] = true
+		if !rm.Ephemeral {
+			t.Errorf("%s not marked ephemeral", rm.Code)
+		}
+	}
+	if !codes[fresh.Code] || !codes[running.Code] {
+		t.Errorf("live temp rooms missing: got %v", codes)
+	}
+	if codes[stale.Code] || codes[permanent.Code] || len(got) != 2 {
+		t.Errorf("got %v, want only %s and %s", codes, fresh.Code, running.Code)
+	}
+
+	if others, _ := a.tempRoomsForUser(ctx, stranger.ID); len(others) != 0 {
+		t.Errorf("non-member sees %d temp rooms", len(others))
+	}
+	perm, _ := a.roomsForUser(ctx, host.ID)
+	if len(perm) != 1 || perm[0].Code != permanent.Code {
+		t.Errorf("permanent room list changed: %v", perm)
+	}
+
+	// The drawer's endpoint carries both lists.
+	a.currentUserOverride = func(*http.Request) (user, bool) { return host, true }
+	req := httptest.NewRequest(http.MethodGet, "/api/rooms", nil)
+	rec := httptest.NewRecorder()
+	a.apiRooms(rec, req)
+	if body := rec.Body.String(); !strings.Contains(body, `"tempRooms"`) || !strings.Contains(body, fresh.Code) {
+		t.Errorf("/api/rooms body missing temp rooms: %s", body)
+	}
+}
